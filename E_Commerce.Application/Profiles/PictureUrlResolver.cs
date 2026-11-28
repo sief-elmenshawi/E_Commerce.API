@@ -31,6 +31,6 @@ namespace E_Commerce.Application.Profiles
 
     public class UrlSettings
     {
-        public string BaseUrl { get; set; }
+        public string BaseUrl { get; set; } = string.Empty;
     }
 }

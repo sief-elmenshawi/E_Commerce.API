@@ -62,11 +62,18 @@ namespace E_Commerce.Application.Services
                     pendingPayment.Amount = amount;
                     paymentRepository.Update(pendingPayment);
                 }
+                catch (OperationCanceledException)
+                {
+                    // Never start another external call when the request has been cancelled.
+                    throw;
+                }
                 catch (Exception)
                 {
                     // The stored PaymentIntent is no longer valid on Stripe's side (expired, deleted, or created under a different key).
-                    // Fall back to creating a brand new one instead of failing the whole request.
-                    gatewayResponse = await paymentGateway.CreatePaymentIntentAsync(amount, $"create-payment-{order.Id}", ct);
+                    // Use a distinct but stable idempotency key so Stripe actually creates a new intent and
+                    // retries of this same fallback reuse it instead of creating yet another intent.
+                    var fallbackKey = $"create-payment-{order.Id}-{pendingPayment.PaymentIntentId}";
+                    gatewayResponse = await paymentGateway.CreatePaymentIntentAsync(amount, fallbackKey, ct);
 
                     pendingPayment.Amount = amount;
                     pendingPayment.PaymentIntentId = gatewayResponse.PaymentIntentId;
@@ -133,6 +140,14 @@ namespace E_Commerce.Application.Services
                 return Result.Fail(Error.NotFound("Payment.NotFound", $"No payment found for intent '{webhookEvent.PaymentIntentId}'."));
             }
 
+            // Stripe does not guarantee delivery order and may deliver more than once. Once a
+            // payment succeeded, a later failure event must not regress it and a duplicate
+            // success event must not decrement stock a second time.
+            if (payment.Status == PaymentStatus.Succeeded)
+            {
+                return await MarkEventAsProcessedAsync(processedEventRepository, alreadyProcessedSpec, webhookEvent.StripeEventId, ct);
+            }
+
             payment.Status = webhookEvent.EventType == PaymentWebhookEventType.Succeeded
                 ? PaymentStatus.Succeeded
                 : PaymentStatus.Failed;
@@ -185,6 +200,40 @@ namespace E_Commerce.Application.Services
                 // Nothing was persisted, so it is safe to fail the webhook and let Stripe retry.
                 return Result.Fail(Error.Conflict("Stock.ConcurrencyConflict",
                     "Stock changed while processing this payment. Please retry."));
+            }
+            catch (DbUpdateException)
+            {
+                // Two deliveries of the same event can both pass the idempotency check above.
+                // The unique index on StripeEventId makes one of them fail here; treat it as an
+                // already-processed event instead of returning an error to Stripe.
+                if (await processedEventRepository.CountAsync(alreadyProcessedSpec, ct) > 0)
+                    return Result.OK();
+
+                throw;
+            }
+
+            return Result.OK();
+        }
+
+        private async Task<Result> MarkEventAsProcessedAsync(
+            IGenericRepository<ProcessedWebhookEvent, Guid> processedEventRepository,
+            ProcessedWebhookEventByStripeIdSpecification spec,
+            string stripeEventId,
+            CancellationToken ct)
+        {
+            processedEventRepository.Add(new ProcessedWebhookEvent { StripeEventId = stripeEventId });
+
+            try
+            {
+                await unitOfWork.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Another delivery already recorded this event - the work is already done.
+                if (await processedEventRepository.CountAsync(spec, ct) > 0)
+                    return Result.OK();
+
+                throw;
             }
 
             return Result.OK();

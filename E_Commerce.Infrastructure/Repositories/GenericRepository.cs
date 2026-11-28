@@ -25,13 +25,13 @@ namespace E_Commerce.Infrastructure.Repositories
         {
             var query = SpecificationEvaluator.CreateQuery(dbContext.Set<TEntity>(), Spec);
 
-            return await query.ToListAsync();
+            return await query.ToListAsync(ct);
         }
 
         public async Task<TEntity?> GetByIdAsync(ISpecifications<TEntity, TKey> spec, CancellationToken ct = default)
         {
            var query =  SpecificationEvaluator.CreateQuery(dbContext.Set<TEntity>(), spec);
-            return await query.FirstOrDefaultAsync();
+            return await query.FirstOrDefaultAsync(ct);
         }
 
         public async Task<int> CountAsync(ISpecifications<TEntity, TKey> spec, CancellationToken ct = default)

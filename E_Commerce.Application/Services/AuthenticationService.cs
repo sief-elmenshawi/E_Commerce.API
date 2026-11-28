@@ -31,16 +31,20 @@ namespace E_Commerce.Application.Services
                 return Result<UserDto>.Fail(userResult.Errors);
 
             var user = userResult.data;
-            var rolesResult = await identityService.GetUserRoles(user.Email, ct);
-            var token = tokenService.CreateToken(user.Id, user.UserName, user.Email, rolesResult.data);
+            var rolesResult = await identityService.GetUserRoles(user.Email ?? email, ct);
 
-            return new UserDto
+            if (!rolesResult.IsSuccess)
+                return Result<UserDto>.Fail(rolesResult.Errors);
+
+            var token = tokenService.CreateToken(user.Id, user.UserName ?? string.Empty, user.Email ?? email, rolesResult.data);
+
+            return Result<UserDto>.Ok(new UserDto
             {
                 Id = user.Id,
-                Email = user.Email,
+                Email = user.Email ?? email,
                 DisplayName = user.DisplayName,
                 Token = token
-            };
+            });
 
         }
 
@@ -62,9 +66,9 @@ namespace E_Commerce.Application.Services
                 return Result<UserDto>.Fail(Error.Unauthorized("Invalid email or password"));
 
             var user = userResult.data;
-            var rolesResult = await identityService.GetUserRoles(user.Email, ct);
+            var rolesResult = await identityService.GetUserRoles(user.Email ?? loginDto.Email, ct);
             var roles = rolesResult.IsSuccess ? rolesResult.data : new List<string>();
-            var token =  tokenService.CreateToken(user.Id, user.UserName, user.Email,roles);
+            var token =  tokenService.CreateToken(user.Id, user.UserName ?? string.Empty, user.Email ?? loginDto.Email,roles);
             return new UserDto
             {
                 Id = user.Id,
@@ -85,13 +89,13 @@ namespace E_Commerce.Application.Services
                 return Result<UserDto>.Fail(userResult.Errors);
             }
             var user = userResult.data;
-            var rolesResult = await identityService.GetUserRoles(user.Email, ct);
+            var rolesResult = await identityService.GetUserRoles(user.Email ?? registerDto.Email, ct);
             var roles = rolesResult.IsSuccess ? rolesResult.data : new List<string>();
-            var token = tokenService.CreateToken(user.Id, user.UserName, user.Email, roles);
+            var token = tokenService.CreateToken(user.Id, user.UserName ?? string.Empty, user.Email ?? registerDto.Email, roles);
             return Result<UserDto>.Ok(new UserDto()
             {
                 Id = user.Id,
-                Email = user.Email,
+                Email = user.Email ?? registerDto.Email,
                 DisplayName = user.DisplayName,
                 Token = token
             });

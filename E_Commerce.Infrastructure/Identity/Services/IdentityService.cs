@@ -48,6 +48,10 @@ namespace E_Commerce.Infrastructure.Identity.Services
             var roleResult = await userManager.AddToRoleAsync(user, "Customer");
             if (!roleResult.Succeeded)
             {
+                // Don't leave an unusable account behind: a retry with the same email would
+                // otherwise fail with "user already exists" and the user would have no role.
+                await userManager.DeleteAsync(user);
+
                 var roleErrors = roleResult.Errors.Select(e => new Error(e.Code, e.Description)).ToList();
                 return Result<IdentityUserResult>.Fail(roleErrors);
             }

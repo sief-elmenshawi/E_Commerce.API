@@ -16,7 +16,7 @@ namespace E_Commerce.Tests.Services
         {
             var storeMock = new Mock<IUserStore<ApplicationUser>>();
             var mgr = new Mock<UserManager<ApplicationUser>>(
-                storeMock.Object, null, null, null, null, null, null, null, null);
+                storeMock.Object, null!, null!, null!, null!, null!, null!, null!, null!);
             return mgr;
         }
 

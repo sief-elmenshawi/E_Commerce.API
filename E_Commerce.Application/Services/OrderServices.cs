@@ -99,7 +99,7 @@ namespace E_Commerce.Application.Services
             };
 
             unitOfWork.GetRepository<Order,Guid>().Add(order); 
-            var result = await unitOfWork.SaveChangesAsync();
+            var result = await unitOfWork.SaveChangesAsync(ct);
 
             if (result <= 0)
                 return Result<OrderToReturnDto>.Fail(Error.Failure("Order Failure", $"Order Can Not Created"));

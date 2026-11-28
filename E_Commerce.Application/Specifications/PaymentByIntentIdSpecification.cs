@@ -8,5 +8,8 @@ internal class PaymentByIntentIdSpecification : BaseSpecification<Payment, Guid>
         : base(x => x.PaymentIntentId == paymentIntentId)
     {
         AddInclude(x => x.Order);
+        // Stock is decremented from the order items when a succeeded webhook arrives.
+        // Without this include the collection is empty and no stock is ever updated.
+        AddInclude(x => x.Order.Item);
     }
 }
