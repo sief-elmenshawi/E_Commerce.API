@@ -6,6 +6,7 @@ using E_Commerce.Application.Specifications;
 using E_Commerce.Domain.Contracts;
 using E_Commerce.Domain.Entities.Orders;
 using E_Commerce.Domain.Entities.Products;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -59,6 +60,11 @@ namespace E_Commerce.Application.Services
                         $"Product '{product.Name}' has only {product.QuantityInStock} unit(s) in stock but {item.Quantity} was requested."));
                 }
 
+                // Reserve the stock now so two customers cannot pay for the same units.
+                // Products have a row version, so a concurrent reservation conflicts on save.
+                product.QuantityInStock -= item.Quantity;
+                productRepo.Update(product);
+
                 orderItem.Add(new OrderItem()
                 {
                     Price = product.Price,
@@ -95,11 +101,23 @@ namespace E_Commerce.Application.Services
                 DeliveryMethod = deliveryMethod, 
                 DeliveryMethodId = deliveryMethod.Id,
                 SubTotal = subTotal,
+                Status = OrderStatus.AwaitingPayment
 
             };
 
-            unitOfWork.GetRepository<Order,Guid>().Add(order); 
-            var result = await unitOfWork.SaveChangesAsync(ct);
+            unitOfWork.GetRepository<Order,Guid>().Add(order);
+
+            int result;
+            try
+            {
+                // Order and stock reservations are committed together.
+                result = await unitOfWork.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Result<OrderToReturnDto>.Fail(Error.Conflict("Stock.ConcurrencyConflict",
+                    "Stock changed while creating this order. Please try again."));
+            }
 
             if (result <= 0)
                 return Result<OrderToReturnDto>.Fail(Error.Failure("Order Failure", $"Order Can Not Created"));

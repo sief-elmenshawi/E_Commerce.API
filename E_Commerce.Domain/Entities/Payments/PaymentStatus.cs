@@ -8,6 +8,8 @@ namespace E_Commerce.Domain.Entities.Payments
     {
         Pending = 0,
         Succeeded = 1,
-        Failed = 2
+        Failed = 2,
+        // Captured on Stripe but the order needs manual stock reconciliation.
+        RequiresReview = 3
     }
 }

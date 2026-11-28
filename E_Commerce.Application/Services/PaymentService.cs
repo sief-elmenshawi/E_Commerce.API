@@ -38,9 +38,16 @@ namespace E_Commerce.Application.Services
                 return Result<CreatePaymentResponse>.Fail(Error.NotFound("Order.Failure", $"Order with id '{request.OrderId}' was not found."));
             }
 
-            if (order.Payments.Any(p => p.Status == PaymentStatus.Succeeded))
+            if (order.Payments.Any(p => p.Status is PaymentStatus.Succeeded or PaymentStatus.RequiresReview))
             {
                 return Result<CreatePaymentResponse>.Fail(Error.Conflict("Payment.AlreadyPaid", "This order has already been paid."));
+            }
+
+            // Never charge a customer when no stock is reserved for the order.
+            if (order.Status != OrderStatus.AwaitingPayment)
+            {
+                return Result<CreatePaymentResponse>.Fail(Error.Conflict("Order.NotPayable",
+                    "This order is no longer payable (expired, cancelled or requires review). Please place a new order."));
             }
 
             var amount = order.GetTotal();
@@ -140,53 +147,58 @@ namespace E_Commerce.Application.Services
                 return Result.Fail(Error.NotFound("Payment.NotFound", $"No payment found for intent '{webhookEvent.PaymentIntentId}'."));
             }
 
-            // Stripe does not guarantee delivery order and may deliver more than once. Once a
-            // payment succeeded, a later failure event must not regress it and a duplicate
-            // success event must not decrement stock a second time.
-            if (payment.Status == PaymentStatus.Succeeded)
+            // Stripe does not guarantee delivery order and may deliver more than once. Never
+            // regress a payment that was already confirmed or flagged for review.
+            if (payment.Status is PaymentStatus.Succeeded or PaymentStatus.RequiresReview)
             {
                 return await MarkEventAsProcessedAsync(processedEventRepository, alreadyProcessedSpec, webhookEvent.StripeEventId, ct);
             }
 
-            payment.Status = webhookEvent.EventType == PaymentWebhookEventType.Succeeded
-                ? PaymentStatus.Succeeded
-                : PaymentStatus.Failed;
-
-            paymentRepository.Update(payment);
-
-            payment.Order.Status = webhookEvent.EventType == PaymentWebhookEventType.Succeeded
-                ? OrderStatus.PaymentReceived
-                : OrderStatus.PaymentFailed;
-
-            orderRepository.Update(payment.Order);
-
             if (webhookEvent.EventType == PaymentWebhookEventType.Succeeded)
             {
-                var productRepository = unitOfWork.GetRepository<Product, int>();
-                var obtainProductsSpec = new ProductWithIdSpecification(payment.Order.Item.Select(i => i.Product.ProductId).ToHashSet());
-
-                var products = await productRepository.GetAllAsync(obtainProductsSpec, ct);
-
-                foreach (var orderItem in payment.Order.Item)
+                if (payment.Order.Status == OrderStatus.AwaitingPayment)
                 {
-                    var product = products.FirstOrDefault(x => x.Id == orderItem.Product.ProductId);
-
-                    if (product is null)
-                    {
-                        return Result.Fail(Error.NotFound("Product.NotAvailable", $"Product '{orderItem.Product.ProductName}' is no longer available."));
-                    }
-
-                    if (product.QuantityInStock < orderItem.Quantity)
-                    {
-                        return Result.Fail(Error.Conflict("Stock.Insufficient",
-                            $"Only {product.QuantityInStock} unit(s) of '{product.Name}' left in stock but {orderItem.Quantity} were ordered."));
-                    }
-
-                    product.QuantityInStock -= orderItem.Quantity;
-
-                    productRepository.Update(product);
+                    // Stock was reserved when the order was created - only confirm it here.
+                    payment.Status = PaymentStatus.Succeeded;
+                    payment.Order.Status = OrderStatus.PaymentReceived;
+                }
+                else
+                {
+                    // No reservation is held (legacy, expired, failed or already reviewed order).
+                    // Never return an error after Stripe captured the money: that would create an
+                    // endless retry loop. Flag it for manual stock reconciliation instead.
+                    payment.Status = PaymentStatus.RequiresReview;
+                    payment.Order.Status = OrderStatus.RequiresReview;
                 }
             }
+            else
+            {
+                payment.Status = PaymentStatus.Failed;
+
+                if (payment.Order.Status == OrderStatus.AwaitingPayment)
+                {
+                    // Release the reservation so the units are available for other customers.
+                    var productRepository = unitOfWork.GetRepository<Product, int>();
+                    var productIds = payment.Order.Item.Select(i => i.Product.ProductId).ToHashSet();
+                    var products = await productRepository.GetAllAsync(new ProductWithIdSpecification(productIds), ct);
+
+                    foreach (var orderItem in payment.Order.Item)
+                    {
+                        var product = products.FirstOrDefault(p => p.Id == orderItem.Product.ProductId);
+                        if (product is null)
+                            continue;
+
+                        product.QuantityInStock += orderItem.Quantity;
+                        productRepository.Update(product);
+                    }
+                }
+
+                if (payment.Order.Status is OrderStatus.AwaitingPayment or OrderStatus.Pending)
+                    payment.Order.Status = OrderStatus.PaymentFailed;
+            }
+
+            paymentRepository.Update(payment);
+            orderRepository.Update(payment.Order);
 
             processedEventRepository.Add(new ProcessedWebhookEvent { StripeEventId = webhookEvent.StripeEventId });
 

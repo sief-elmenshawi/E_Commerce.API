@@ -2,6 +2,7 @@
 using E_Commerce.Domain.Entities.Payments;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text;
 
@@ -24,6 +25,11 @@ namespace E_Commerce.Domain.Entities.Orders
 
         public decimal SubTotal { get; set; }
         public ICollection<Payment> Payments { get; set; } = [];
+
+        // Guards the status/stock transitions against a concurrent payment webhook
+        // or the reservation-expiry worker.
+        [Timestamp]
+        public byte[] RowVersion { get; set; } = [];
 
 
         public decimal GetTotal() => SubTotal + (DeliveryMethod? .Cost ?? 0);

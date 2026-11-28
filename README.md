@@ -41,7 +41,7 @@ Onion Architecture across four projects:
 
 ## Key Behaviours
 
-- **Stock-safe ordering** — inventory is validated and decremented at payment confirmation, guarded by optimistic concurrency (`RowVersion`) to prevent overselling.
+- **Stock-safe ordering** — inventory is reserved (decremented) when the order is created, guarded by optimistic concurrency (`RowVersion`) to prevent overselling. Failed payments release the reservation immediately; unpaid reservations are released automatically after `Reservation:ExpiryMinutes`. Legacy orders without a reservation are flagged `RequiresReview` when paid so captured funds are never left unreconciled.
 - **Basket ownership** — baskets are keyed by the authenticated user's id (JWT `NameIdentifier` claim), never a client-supplied id.
 - **Payments** — Stripe webhook signatures are verified and events are processed idempotently (duplicate/retried events are safely ignored).
 - **Refresh tokens** — hashed at rest, rotated on every use, delivered via `httpOnly`/`Secure`/`SameSite=Strict` cookies.
@@ -66,6 +66,7 @@ Edit `E_Commerce.API/appsettings.json`:
 | `ConnectionStrings:RedisConnection` | Redis (default: `localhost:6379`) |
 | `JWT:SecretKey` | Required — long random string, never commit it |
 | `Stripe:SecretKey` / `Stripe:PublishableKey` / `Stripe:WebhookSecret` | Required only for payments |
+| `Reservation:ExpiryMinutes` / `ScanIntervalMinutes` / `BatchSize` | Optional stock-reservation cleanup settings (defaults: 30 / 1 / 100) |
 
 > **Security:** never commit `JWT:SecretKey` or Stripe keys. Use `dotnet user-secrets` for local dev:
 

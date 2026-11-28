@@ -39,6 +39,9 @@ namespace E_Commerce.Infrastructure
             services.AddKeyedScoped<IDataSeeder, IdentityDataSeeder>("Identity");
             services.AddScoped<IUnitOfWork, UnitOfWork>();
 
+            services.Configure<ReservationOptions>(configuration.GetSection(ReservationOptions.SectionName));
+            services.AddHostedService<ReservationExpiryService>();
+
             services.Configure<StripeOptions>(configuration.GetSection(StripeOptions.SectionName));
             services.AddScoped<IPaymentGateway, StripePaymentGateway>();
 
