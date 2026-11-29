@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\E_Commerce.API\E_Commerce.API.csproj" />
     <ProjectReference Include="..\E_Commerce.Application\E_Commerce.Application.csproj" />
     <ProjectReference Include="..\E_Commerce.Infrastructure\E_Commerce.Infrastructure.csproj" />
   </ItemGroup>

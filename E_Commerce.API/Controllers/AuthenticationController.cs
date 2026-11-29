@@ -1,4 +1,5 @@
-﻿using E_Commerce.Application.Contracts;
+﻿using E_Commerce.Application.Common;
+using E_Commerce.Application.Contracts;
 using E_Commerce.Application.DTOs.Authentications;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -68,19 +69,27 @@ namespace E_Commerce.API.Controllers
             return Ok(registerResult.data);
         }
 
+        // The SPA probes this endpoint on every boot to restore a session. "No cookie" and
+        // "expired/invalid cookie" mean "guest", not a failed request - returning 204 avoids a
+        // misleading 401 in the browser console while keeping real server errors visible.
         [HttpPost("refreshtoken")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(UserDto), StatusCodes.Status200OK)]
         public async Task<ActionResult<UserDto>> RefreshToken( CancellationToken ct)
         {
             var refreshToken = Request.Cookies["refreshToken"];
 
             if (string.IsNullOrWhiteSpace(refreshToken))
             {
-                return Unauthorized();
+                return NoContent();
             }
 
             var emailResult = await refreshTokenService.GetEmailAsync(refreshToken,ct);
             if (!emailResult.IsSuccess)
             {
+                if (emailResult.Errors.Any(e => e.ErrorType == ErrorType.Unauthorized))
+                    return NoContent();
+
                 return ToProblem(emailResult.Errors);
             }
             var userResult = await authenticationService.GetCurrentUserAsync(emailResult.data,ct);
