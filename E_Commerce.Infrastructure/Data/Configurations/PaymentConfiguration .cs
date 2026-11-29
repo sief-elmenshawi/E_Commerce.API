@@ -21,6 +21,13 @@ namespace E_Commerce.Infrastructure.Data.Configurations
             builder.Property(x => x.TransactionReference)
                 .HasMaxLength(100);
 
+            // One Stripe intent must never be linked to two payments. The filter keeps
+            // rows that do not have an intent yet eligible for future assignment.
+            builder.Property(x => x.PaymentIntentId).HasMaxLength(200);
+            builder.HasIndex(x => x.PaymentIntentId)
+                .IsUnique()
+                .HasFilter("[PaymentIntentId] IS NOT NULL");
+
             builder.HasOne(x => x.Order)
                 .WithMany(o => o.Payments)
                 .HasForeignKey(x => x.OrderId)

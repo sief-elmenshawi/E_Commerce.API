@@ -26,7 +26,8 @@ namespace E_Commerce.API.Controllers
         [HttpPost("webhook")]
         public async Task<IActionResult> StripeWebhook(CancellationToken ct)
         {
-            var json = await new StreamReader(Request.Body).ReadToEndAsync(ct);
+            using var reader = new StreamReader(Request.Body);
+            var json = await reader.ReadToEndAsync(ct);
             var stripeSignature = Request.Headers["Stripe-Signature"].ToString();
 
             var result = await paymentService.HandleStripeWebhookAsync(json, stripeSignature, ct);

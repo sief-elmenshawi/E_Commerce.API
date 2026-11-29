@@ -96,7 +96,7 @@ namespace E_Commerce.Infrastructure.DataSeeding
             catch (Exception ex)
             {
                 logger.LogError(ex, "An error occurred while seeding identity data.");
-                return;
+                throw;
             }
         }
     }

@@ -41,7 +41,7 @@ namespace E_Commerce.Infrastructure.Identity.Services
             var result = await userManager.CreateAsync(user, registerDto.Password);
             if (!result.Succeeded)
             {
-                var errors = result.Errors.Select(e => new Error(e.Code, e.Description)).ToList();
+                var errors = result.Errors.Select(ToApplicationError).ToList();
                 return Result<IdentityUserResult>.Fail(errors);
             }
 
@@ -52,8 +52,9 @@ namespace E_Commerce.Infrastructure.Identity.Services
                 // otherwise fail with "user already exists" and the user would have no role.
                 await userManager.DeleteAsync(user);
 
-                var roleErrors = roleResult.Errors.Select(e => new Error(e.Code, e.Description)).ToList();
-                return Result<IdentityUserResult>.Fail(roleErrors);
+                // Do not leak raw Identity internals for a server-side role failure.
+                return Result<IdentityUserResult>.Fail(Error.Failure(
+                    "Role.AssignmentFailed", "We could not finish creating your account. Please try again."));
             }
 
             return Result<IdentityUserResult>.Ok(new IdentityUserResult(user.Id, user.DisplayName, user.Email, user.UserName));
@@ -136,11 +137,16 @@ namespace E_Commerce.Infrastructure.Identity.Services
             var result = await userManager.UpdateAsync(user);
             if (!result.Succeeded)
             {
-                var errors = result.Errors.Select(e => new Error(e.Code, e.Description)).ToList();
+                var errors = result.Errors.Select(ToApplicationError).ToList();
                 return Result<AddressDto>.Fail(errors);
             }
 
             return Result<AddressDto>.Ok(addressDto);
         }
+
+        private static Error ToApplicationError(IdentityError error)
+            => error.Code.StartsWith("Duplicate", StringComparison.Ordinal)
+                ? Error.Conflict(error.Code, error.Description)
+                : Error.Validation(error.Code, error.Description);
     }
 }

@@ -21,7 +21,8 @@ namespace E_Commerce.API.Controllers
         public async Task<ActionResult<OrderToReturnDto>> CreateOrder([FromBody] OrderDto orderDto, CancellationToken ct)
         {
             var email = GetEmailFromToken();
-            return ToActionResult(await orderService.CreateOrderAsync(orderDto, email, ct));
+            var basketOwnerId = GetBasketOwnerId();
+            return ToActionResult(await orderService.CreateOrderAsync(orderDto, email, basketOwnerId, ct));
         }
 
 

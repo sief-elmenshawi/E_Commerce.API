@@ -25,13 +25,22 @@ namespace E_Commerce.Application.Services
             this.unitOfWork = unitOfWork;
             this.basketRepository = basketRepository;
         }
-        public async Task<Result<OrderToReturnDto>> CreateOrderAsync(OrderDto orderDto, string email, CancellationToken ct = default)
+        public async Task<Result<OrderToReturnDto>> CreateOrderAsync(
+            OrderDto orderDto,
+            string email,
+            string basketOwnerId,
+            CancellationToken ct = default)
         {
+            // The basket id comes from the authenticated token, never from the request body.
+            if (!string.Equals(orderDto.BasketId, basketOwnerId, StringComparison.OrdinalIgnoreCase))
+                return Result<OrderToReturnDto>.Fail(Error.Forbidden(
+                    "Basket.Forbidden", "You can only place an order from your own basket."));
+
             // 1-Validate Basket Found & Item
-            var basket = await basketRepository.GetBasketAsync(orderDto.BasketId,ct);
+            var basket = await basketRepository.GetBasketAsync(basketOwnerId, ct);
 
             if (basket is null)
-                return Result<OrderToReturnDto>.Fail(Error.NotFound("Basket Not Found", $"Basket With {orderDto.BasketId} Is Not Found"));
+                return Result<OrderToReturnDto>.Fail(Error.NotFound("Basket Not Found", $"Basket With {basketOwnerId} Is Not Found"));
             
             if (basket.Items is not { Count: > 0 })
                 return Result<OrderToReturnDto>.Fail(Error.Validation("Basket Empty", $"Basket Id Empty "));
@@ -126,7 +135,7 @@ namespace E_Commerce.Application.Services
             // failing the whole request would make the client retry and create a duplicate order newer than this one.
             try
             {
-                await basketRepository.DeleteBasketAsync(orderDto.BasketId,ct);
+                await basketRepository.DeleteBasketAsync(basketOwnerId, ct);
             }
             catch
             {

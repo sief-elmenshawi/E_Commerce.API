@@ -1,3 +1,4 @@
+using E_Commerce.Application.Common;
 using E_Commerce.Application.DTOs.Authentications;
 using E_Commerce.Infrastructure.Identity.Entities;
 using E_Commerce.Infrastructure.Identity.Services;
@@ -38,7 +39,8 @@ public class IdentityServiceTests
         });
 
         Assert.False(result.IsSuccess);
-        Assert.Equal("RoleMissing", result.Errors[0].Code);
+        Assert.Equal("Role.AssignmentFailed", result.Errors[0].Code);
+        Assert.DoesNotContain("Role missing", result.Errors[0].Description);
         userManager.Verify(m => m.DeleteAsync(It.Is<ApplicationUser>(u => u.Email == "buyer@example.com")), Times.Once);
     }
 

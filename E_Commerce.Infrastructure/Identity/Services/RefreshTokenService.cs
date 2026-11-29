@@ -35,7 +35,18 @@ namespace E_Commerce.Infrastructure.Identity.Services
             user.RefreshTokenHash = HashToken(refreshToken);
             user.RefreshTokenExpiresOn = DateTime.UtcNow.AddDays(7);
 
-            var updateResult = await userManager.UpdateAsync(user);
+            IdentityResult updateResult;
+            try
+            {
+                updateResult = await userManager.UpdateAsync(user);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Another refresh request rotated this token first. Treat the session as stale
+                // instead of surfacing an unhandled 500 to the client.
+                return Result<string>.Fail(Error.Unauthorized(
+                    "RefreshToken.ConcurrentRotation", "The session was refreshed elsewhere. Please sign in again."));
+            }
 
             if (!updateResult.Succeeded)
             {
@@ -78,7 +89,16 @@ namespace E_Commerce.Infrastructure.Identity.Services
             user.RefreshTokenHash = null;
             user.RefreshTokenExpiresOn = null;
 
-            var updateResult = await userManager.UpdateAsync(user);
+            IdentityResult updateResult;
+            try
+            {
+                updateResult = await userManager.UpdateAsync(user);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Result.Fail(Error.Unauthorized(
+                    "RefreshToken.ConcurrentRotation", "The session was changed elsewhere. Please sign in again."));
+            }
 
             if (!updateResult.Succeeded)
             {

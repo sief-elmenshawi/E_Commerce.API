@@ -1,11 +1,13 @@
 ﻿using E_Commerce.Application.Contracts;
 using E_Commerce.Application.DTOs.Baskets;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace E_Commerce.API.Controllers
 {
 
+    [Authorize]
     public class BasketsController : ApiBaseController
     {
         private readonly IBasketService basketService;

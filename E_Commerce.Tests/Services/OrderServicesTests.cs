@@ -74,7 +74,7 @@ public class OrderServicesTests
 
         var sut = CreateService(uow, basketRepo, mapper);
 
-        var result = await sut.CreateOrderAsync(Request, "buyer@example.com", cts.Token);
+        var result = await sut.CreateOrderAsync(Request, "buyer@example.com", "basket-1", cts.Token);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(3, product.QuantityInStock);
@@ -82,6 +82,21 @@ public class OrderServicesTests
         Assert.Equal(OrderStatus.AwaitingPayment, savedOrder!.Status);
         productRepo.Verify(r => r.Update(product), Times.Once);
         uow.Verify(u => u.SaveChangesAsync(cts.Token), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateOrderAsync_ForeignBasketId_ReturnsForbidden()
+    {
+        var basketRepo = new Mock<IBasketRepository>();
+        var sut = CreateService(new Mock<IUnitOfWork>(), basketRepo, new Mock<IMapper>());
+
+        var result = await sut.CreateOrderAsync(Request, "buyer@example.com", "another-users-id");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("Basket.Forbidden", result.Errors[0].Code);
+        basketRepo.Verify(
+            r => r.GetBasketAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -118,7 +133,7 @@ public class OrderServicesTests
 
         var sut = CreateService(uow, basketRepo, mapper);
 
-        var result = await sut.CreateOrderAsync(Request, "buyer@example.com");
+        var result = await sut.CreateOrderAsync(Request, "buyer@example.com", "basket-1");
 
         Assert.False(result.IsSuccess);
         Assert.Equal("Stock.ConcurrencyConflict", result.Errors[0].Code);

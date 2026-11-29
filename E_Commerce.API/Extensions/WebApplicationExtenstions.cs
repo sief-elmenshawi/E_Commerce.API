@@ -1,5 +1,4 @@
 ﻿using E_Commerce.Domain.Contracts;
-using HealthChecks.UI.Client;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 namespace E_Commerce.API.Extensions
@@ -23,7 +22,21 @@ namespace E_Commerce.API.Extensions
         {
             app.MapHealthChecks("/health", new HealthCheckOptions
             {
-                ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
+                // Do not expose connection strings, stack traces or exception messages publicly.
+                ResponseWriter = async (context, report) =>
+                {
+                    context.Response.ContentType = "application/json";
+                    var payload = new
+                    {
+                        status = report.Status.ToString(),
+                        checks = report.Entries.Select(entry => new
+                        {
+                            name = entry.Key,
+                            status = entry.Value.Status.ToString(),
+                        }),
+                    };
+                    await context.Response.WriteAsJsonAsync(payload);
+                }
             });
             return app;
         }

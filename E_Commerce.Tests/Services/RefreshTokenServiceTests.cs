@@ -2,6 +2,7 @@
 using E_Commerce.Infrastructure.Identity.Services;
 using E_Commerce.Tests.Helpers;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using System.Security.Cryptography;
 using System.Text;
@@ -167,6 +168,40 @@ namespace E_Commerce.Tests.Services
 
             Assert.False(result.IsSuccess);
             Assert.Equal("InvalidRefreshToken", result.Errors[0].Code);
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConcurrentRotation_ReturnsUnauthorized()
+        {
+            var userManagerMock = CreateMockUserManager();
+            userManagerMock.Setup(m => m.FindByEmailAsync("test@example.com"))
+                .ReturnsAsync(new ApplicationUser { Email = "test@example.com", UserName = "test@example.com" });
+            userManagerMock.Setup(m => m.UpdateAsync(It.IsAny<ApplicationUser>()))
+                .ThrowsAsync(new DbUpdateConcurrencyException());
+
+            var sut = new RefreshTokenService(userManagerMock.Object);
+
+            var result = await sut.CreateAsync("test@example.com");
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal("RefreshToken.ConcurrentRotation", result.Errors[0].Code);
+        }
+
+        [Fact]
+        public async Task RevokeAsync_ConcurrentRotation_ReturnsUnauthorized()
+        {
+            var userManagerMock = CreateMockUserManager();
+            userManagerMock.Setup(m => m.FindByEmailAsync("test@example.com"))
+                .ReturnsAsync(new ApplicationUser { Email = "test@example.com", UserName = "test@example.com" });
+            userManagerMock.Setup(m => m.UpdateAsync(It.IsAny<ApplicationUser>()))
+                .ThrowsAsync(new DbUpdateConcurrencyException());
+
+            var sut = new RefreshTokenService(userManagerMock.Object);
+
+            var result = await sut.RevokeAsync("test@example.com");
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal("RefreshToken.ConcurrentRotation", result.Errors[0].Code);
         }
     }
 }

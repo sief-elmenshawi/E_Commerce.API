@@ -3,7 +3,6 @@ using E_Commerce.API.Middlewares;
 using E_Commerce.Application.Validators.Authentications;
 using FluentValidation;
 using FluentValidation.AspNetCore;
-using HealthChecks.UI.Client;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using System.Threading.RateLimiting;
 
@@ -34,13 +33,16 @@ namespace E_Commerce.API.Extensions
             return services;
         }
 
-        public static IServiceCollection AddApiCors(this IServiceCollection services)   
+        public static IServiceCollection AddApiCors(this IServiceCollection services, IConfiguration configuration)
         {
+            var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+                ?? ["http://localhost:5173", "http://localhost:4200"];
+
             services.AddCors(options =>
             {
                 options.AddPolicy("AllowFrontend", policy =>
                 {
-                    policy.WithOrigins("http://localhost:5173", "http://localhost:4200")
+                    policy.WithOrigins(allowedOrigins)
                           .AllowAnyMethod()
                           .AllowAnyHeader()
                           .AllowCredentials();

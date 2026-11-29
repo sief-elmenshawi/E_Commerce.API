@@ -102,7 +102,17 @@ namespace E_Commerce.Application.Services
                 paymentRepository.Add(payment);
             }
 
-            await unitOfWork.SaveChangesAsync(ct);
+            try
+            {
+                await unitOfWork.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (IsPaymentIntentConflict(ex))
+            {
+                // Another concurrent request already stored this intent. Other database errors
+                // must keep flowing to the global handler instead of being reported as a conflict.
+                return Result<CreatePaymentResponse>.Fail(Error.Conflict(
+                    "Payment.ConcurrentCreate", "A payment was already created for this order. Please retry."));
+            }
 
             return Result<CreatePaymentResponse>.Ok(gatewayResponse);
         }
@@ -249,6 +259,12 @@ namespace E_Commerce.Application.Services
             }
 
             return Result.OK();
+        }
+
+        private static bool IsPaymentIntentConflict(DbUpdateException exception)
+        {
+            var message = $"{exception.Message} {exception.InnerException?.Message}";
+            return message.Contains("IX_Payments_PaymentIntentId", StringComparison.OrdinalIgnoreCase);
         }
     }
 }

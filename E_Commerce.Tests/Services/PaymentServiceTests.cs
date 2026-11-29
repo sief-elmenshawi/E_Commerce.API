@@ -329,4 +329,32 @@ public class PaymentServiceTests
         Assert.Equal("Order.NotPayable", result.Errors[0].Code);
         gateway.Verify(g => g.CreatePaymentIntentAsync(It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public async Task CreatePaymentAsync_UniqueIntentViolation_ReturnsConflict()
+    {
+        var (_, order, _) = CreateFixture(orderStatus: OrderStatus.AwaitingPayment);
+
+        var orderRepo = MockRepo<Order, Guid>();
+        orderRepo.Setup(r => r.GetByIdAsync(It.IsAny<ISpecifications<Order, Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+        var uow = new Mock<IUnitOfWork>();
+        uow.Setup(u => u.GetRepository<Order, Guid>()).Returns(orderRepo.Object);
+        uow.Setup(u => u.GetRepository<Payment, Guid>()).Returns(MockRepo<Payment, Guid>().Object);
+        uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateException(
+                "Cannot insert duplicate key row",
+                new Exception("IX_Payments_PaymentIntentId")));
+
+        var gateway = new Mock<IPaymentGateway>();
+        gateway.Setup(g => g.CreatePaymentIntentAsync(It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CreatePaymentResponse { PaymentIntentId = "pi_test", ClientSecret = "secret" });
+
+        var sut = CreateService(uow, gateway);
+
+        var result = await sut.CreatePaymentAsync("buyer@example.com", new CreatePaymentRequest { OrderId = order.Id });
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("Payment.ConcurrentCreate", result.Errors[0].Code);
+    }
 }

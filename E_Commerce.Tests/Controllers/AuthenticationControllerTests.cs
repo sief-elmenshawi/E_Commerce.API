@@ -77,4 +77,14 @@ public class AuthenticationControllerTests
         refresh.Verify(r => r.CreateAsync(user.Email, It.IsAny<CancellationToken>()), Times.Once);
         Assert.Contains("refreshToken=new-refresh-token", sut.Response.Headers.SetCookie.ToString());
     }
+
+    [Fact]
+    public void InvalidCredentials_AreMappedTo401InsteadOf500()
+    {
+        var result = AuthenticationController.ToActionResult(
+            Result<bool>.Fail(Error.InValidCreadntials()));
+
+        var problem = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status401Unauthorized, problem.StatusCode);
+    }
 }
