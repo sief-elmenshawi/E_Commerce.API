@@ -42,6 +42,8 @@ namespace E_Commerce.Infrastructure
             services.Configure<ReservationOptions>(configuration.GetSection(ReservationOptions.SectionName));
             services.AddHostedService<ReservationExpiryService>();
 
+            services.Configure<DemoAdminSeedOptions>(configuration.GetSection(DemoAdminSeedOptions.SectionName));
+
             services.Configure<StripeOptions>(configuration.GetSection(StripeOptions.SectionName));
             services.AddScoped<IPaymentGateway, StripePaymentGateway>();
 
