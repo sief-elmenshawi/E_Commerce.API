@@ -10,15 +10,10 @@ namespace E_Commerce.Infrastructure.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Some local databases had the earlier AddColumn migration recorded in
-            // __EFMigrationsHistory while the column itself was missing. Make this migration
-            // self-healing so it works on both clean and partially-migrated databases.
-            migrationBuilder.Sql(@"
-IF COL_LENGTH(N'[Payments]', N'PaymentIntentId') IS NULL
-    ALTER TABLE [Payments] ADD [PaymentIntentId] nvarchar(max) NULL;");
-
             // Old concurrent payment attempts may have written the same intent more than once.
             // Keep the most authoritative row and detach the duplicates before indexing.
+            // The CTE must project PaymentIntentId itself: SQL Server cannot update a column
+            // through a CTE unless that column is part of the CTE result set.
             migrationBuilder.Sql(@"
 UPDATE [Payments]
 SET [PaymentIntentId] = NULL
@@ -26,6 +21,7 @@ WHERE [PaymentIntentId] IS NOT NULL AND LEN([PaymentIntentId]) > 200;
 
 WITH Ranked AS (
     SELECT [Id],
+           [PaymentIntentId],
            ROW_NUMBER() OVER (
                PARTITION BY [PaymentIntentId]
                ORDER BY CASE [Status]
